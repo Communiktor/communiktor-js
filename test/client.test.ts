@@ -73,6 +73,42 @@ test('puts locations and contacts in the shape of the API', async (t) => {
     assert.deepEqual(server.calls[1]?.body, { instance: 'SHOP', receiver: '1', name: 'Awa Ndiaye', contact: { fullname: 'Awa Ndiaye', phone: '237690000009' } });
 });
 
+test('a key goes in a header, for all that is sent', async (t) => {
+    const link = { body: { data: { link: 'l-1' } } };
+    const server = await api(t, ...Array(8).fill(sent), { body: { data: { otp: 'o-1' } } }, link, sent, sent);
+    const { messages, otp, paymentLinks } = server.client();
+    const to = { receiver: '1', idempotencyKey: 'order 1024' };
+    await messages.text({ ...to, text: 'Hello' });
+    await messages.template({ ...to, template: 'a', language: 'fr' });
+    await messages.image({ ...to, url: 'u' });
+    await messages.video({ ...to, url: 'u' });
+    await messages.audio({ ...to, url: 'u' });
+    await messages.document({ ...to, url: 'u' });
+    await messages.location({ ...to, latitude: 1, longitude: 2 });
+    await messages.contact({ ...to, contact: { fullname: 'Awa', phone: '2' } });
+    await otp.send(to);
+    await paymentLinks.create({ ...to, amount: 500, description: 'a' });
+    await server.client().request('POST', '/messages/text', { receiver: '1' }, { idempotencyKey: 'order 1024' });
+    assert.deepEqual(server.calls.map(({ headers }) => headers['idempotency-key']), Array(11).fill('order 1024'));
+    assert.ok(server.calls.every(({ body }) => !('idempotencyKey' in body)));
+
+    await messages.text({ receiver: '1', text: 'Hello' });
+    assert.ok(!('idempotency-key' in server.calls[11]!.headers));
+});
+
+test('a key that cannot be sent is refused before calling', async (t) => {
+    const server = await api(t);
+    for (const idempotencyKey of ['', 'commandé', 'a\r\nX-Other: 1', 'a\n', 'a'.repeat(256)]) {
+        await assert.rejects(server.client().messages.text({ receiver: '1', text: 'Hello', idempotencyKey }), (error: CommuniktorError) => error.status === 0 && !error.uncertain && /1 to 255/.test(error.message));
+    }
+    assert.equal(server.calls.length, 0);
+});
+
+test('the first request with a key can still be running', async (t) => {
+    const server = await api(t, { status: 409, body: { message: 'Still running' } });
+    await assert.rejects(server.client().messages.text({ receiver: '1', text: 'Hello', idempotencyKey: 'a' }), (error: CommuniktorError) => error.status === 409 && error.uncertain);
+});
+
 test('a refusal is an error with its status', async (t) => {
     const server = await api(t, { status: 402, body: { message: 'Your message credit is too low' } }, { status: 502, text: '<html>Bad gateway' });
     await assert.rejects(server.client().messages.text({ receiver: '1', text: 'Hello' }), (error: CommuniktorError) => error.status === 402 && !error.uncertain && error.message === 'Your message credit is too low');

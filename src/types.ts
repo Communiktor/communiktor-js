@@ -1,5 +1,15 @@
+/** For a request that must not be done twice. */
+export interface RepeatOptions {
+    /**
+     * Yours, 1 to 255 characters: an order number or a UUID for example. For 24
+     * hours, the same request with the same key is done once, and gives the first
+     * answer again. With another content, it is refused with 422.
+     */
+    idempotencyKey?: string;
+}
+
 /** Options every message takes. */
-export interface SendOptions {
+export interface SendOptions extends RepeatOptions {
     /** Phone number with its country code (237690000000), or the id of a group with `group: true`. */
     receiver: string;
     /** The number that sends. Default: the one of the client. */
@@ -145,7 +155,7 @@ export interface Profile {
     business: { description?: string | null; category?: string | null; email?: string | null; website?: string[]; address?: string | null } | null;
 }
 
-export interface OtpRequest {
+export interface OtpRequest extends RepeatOptions {
     receiver: string;
     /** The number that sends. Without it, the code leaves from the number of Communiktor. */
     instance?: string;
@@ -184,7 +194,7 @@ export interface OtpResult {
     attemptsLeft: number;
 }
 
-export interface PaymentLinkRequest {
+export interface PaymentLinkRequest extends RepeatOptions {
     /** In CFA francs (XAF), 100 to 5,000,000. */
     amount: number;
     description: string;

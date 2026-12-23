@@ -4,12 +4,14 @@ export class CommuniktorError extends Error {
     /**
      * HTTP status of the answer, 0 when there was none:
      * 400 refused (the message says why), 401 wrong key or number, 402 not
-     * enough credit, 404 not found, 422 a value is missing or wrong, 429 too many requests.
+     * enough credit, 404 not found, 409 the first request with this key is still
+     * running, 422 a value is missing or wrong, 429 too many requests.
      */
     readonly status: number;
     /**
      * True when the request may have been taken all the same: check before you
-     * send it again. When false, nothing was done.
+     * send it again, or send it again with the same `idempotencyKey`. When false,
+     * nothing was done.
      */
     readonly uncertain: boolean;
 
@@ -17,7 +19,7 @@ export class CommuniktorError extends Error {
         super(message, options);
         this.status = status;
         // A 503 comes before anything is done; the other failures of a server can come after.
-        this.uncertain = uncertain ?? (status > 0 && (status < 400 || status === 408 || (status >= 500 && status !== 503)));
+        this.uncertain = uncertain ?? (status > 0 && (status < 400 || status === 408 || status === 409 || (status >= 500 && status !== 503)));
     }
 }
 

@@ -19,6 +19,7 @@ import type {
     PaymentLink,
     PaymentLinkRequest,
     Profile,
+    RepeatOptions,
     Template,
     TemplateMessage,
     TextMessage,
@@ -28,7 +29,7 @@ import type {
     WebhookEventName,
 } from './types.ts';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export interface CommuniktorOptions {
     apiKey: string;
@@ -87,12 +88,16 @@ export class Communiktor {
      * Any call of the API, for what has no method here yet. Gives the `data` of the answer.
      * A call is never repeated by itself: a message could leave twice.
      */
-    async request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, values: Values = {}): Promise<T> {
+    async request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, values: Values = {}, { idempotencyKey }: RepeatOptions = {}): Promise<T> {
         // Anything else could name another host, and give it the key: "@other.com".
         if (!path.startsWith('/')) throw new CommuniktorError('A path starts with "/", such as /account.');
         const { apiKey, baseUrl = 'https://api.communiktor.com', timeout = 30_000, fetch = globalThis.fetch } = this.#options;
         const url = new URL(baseUrl.replace(/\/+$/, '') + path);
         const headers: Record<string, string> = { Accept: 'application/json', 'X-API-KEY': apiKey, 'User-Agent': `communiktor-js/${VERSION}` };
+        if (idempotencyKey !== undefined) {
+            if (!/^[\x20-\x7e]{1,255}$/.test(idempotencyKey)) throw new CommuniktorError('An idempotency key has 1 to 255 characters, without accents: an order number or a UUID for example.');
+            headers['Idempotency-Key'] = idempotencyKey;
+        }
         // A redirect is not followed: the key and the message would go to another host.
         const init: RequestInit = { method, headers, redirect: 'manual', signal: AbortSignal.timeout(timeout) };
         if (method === 'POST') {
@@ -144,8 +149,8 @@ abstract class Resource {
     }
 
     /** A POST about one number. */
-    protected write<T>(path: string, { instance, ...values }: { instance?: string }): Promise<T> {
-        return this.client.request('POST', path, { instance: this.client.instanceOr(instance), ...values });
+    protected write<T>(path: string, { instance, idempotencyKey, ...values }: { instance?: string } & RepeatOptions): Promise<T> {
+        return this.client.request('POST', path, { instance: this.client.instanceOr(instance), ...values }, { idempotencyKey });
     }
 
     protected read<T>(path: string, { instance, ...values }: { instance?: string }): Promise<T> {
@@ -258,8 +263,8 @@ class Files extends Resource {
  * name one of yours: the number of the client is not used here.
  */
 class OtpCodes extends Resource {
-    send(code: OtpRequest): Promise<Otp> {
-        return this.client.request('POST', '/otp/send', { ...code });
+    send({ idempotencyKey, ...code }: OtpRequest): Promise<Otp> {
+        return this.client.request('POST', '/otp/send', code, { idempotencyKey });
     }
 
     /** A wrong code is not an error: look at `verified`. */
