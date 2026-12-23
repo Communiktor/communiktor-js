@@ -1,0 +1,25 @@
+# Runs when a release is published on GitHub. The tag is the version: v1.0.0.
+# No secret to keep: npm trusts this workflow (see its trusted publishers).
+name: Publish
+
+on:
+    release:
+        types: [published]
+
+jobs:
+    publish:
+        runs-on: ubuntu-latest
+        environment: release
+        permissions:
+            contents: read
+            id-token: write
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  registry-url: https://registry.npmjs.org
+            - run: npm ci
+            - run: npm test
+            - run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+            - run: npm publish
