@@ -57,6 +57,8 @@ export class Communiktor {
 
     constructor(options: CommuniktorOptions) {
         if (!options?.apiKey) throw new CommuniktorError('Give your API key: new Communiktor({ apiKey }).');
+        // It goes in a header: what cannot be there would be shown in the error of fetch.
+        if (!/^[\x20-\x7e]+$/.test(options.apiKey)) throw new CommuniktorError('This API key holds a line break or another character that no key has.');
         this.#options = options;
         this.messages = new Messages(this);
         this.files = new Files(this, options);
@@ -86,10 +88,13 @@ export class Communiktor {
      * A call is never repeated by itself: a message could leave twice.
      */
     async request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, values: Values = {}): Promise<T> {
+        // Anything else could name another host, and give it the key: "@other.com".
+        if (!path.startsWith('/')) throw new CommuniktorError('A path starts with "/", such as /account.');
         const { apiKey, baseUrl = 'https://api.communiktor.com', timeout = 30_000, fetch = globalThis.fetch } = this.#options;
         const url = new URL(baseUrl.replace(/\/+$/, '') + path);
         const headers: Record<string, string> = { Accept: 'application/json', 'X-API-KEY': apiKey, 'User-Agent': `communiktor-js/${VERSION}` };
-        const init: RequestInit = { method, headers, signal: AbortSignal.timeout(timeout) };
+        // A redirect is not followed: the key and the message would go to another host.
+        const init: RequestInit = { method, headers, redirect: 'manual', signal: AbortSignal.timeout(timeout) };
         if (method === 'POST') {
             headers['Content-Type'] = 'application/json';
             init.body = JSON.stringify(values);
@@ -115,7 +120,7 @@ export class Communiktor {
         } catch {
             // Not from the API: a proxy on the way.
         }
-        if (status >= 400 || answer?.success !== true) {
+        if (status < 200 || status > 299 || answer?.success !== true) {
             throw new CommuniktorError(answer?.message || `Communiktor answered ${status}.`, status);
         }
         return answer.data as T;
@@ -235,7 +240,7 @@ class Files extends Resource {
         try {
             // Straight to the storage, without the API key. A slow line has time: one more second for each 50 KB.
             const signal = AbortSignal.timeout(Math.ceil(timeout + size / 50));
-            const response = await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: content as BodyInit, signal });
+            const response = await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, redirect: 'manual', body: content as BodyInit, signal });
             status = response.status;
             await response.body?.cancel();
         } catch (error) {

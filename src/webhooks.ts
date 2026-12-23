@@ -15,7 +15,7 @@ export async function verifyWebhook(
     { tolerance = 300 }: { tolerance?: number } = {},
 ): Promise<WebhookEvent> {
     if (!secret) throw new SignatureError('The secret of the webhook is missing.');
-    const [, time, hash] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(signature ?? '') ?? [];
+    const [, time, hash] = /^t=(\d{1,15}),v1=([0-9a-f]{64})$/.exec(signature ?? '') ?? [];
     if (!time || !hash) throw new SignatureError('The signature is missing or cannot be read.');
     if (Math.abs(Date.now() / 1000 - Number(time)) > tolerance) throw new SignatureError('The event is too old.');
 

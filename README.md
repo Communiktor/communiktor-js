@@ -88,11 +88,14 @@ When your users choose the template, show one input for each of its `fields`, th
 
 ```ts
 const { otp } = await wa.otp.send({ receiver: '237690000000', length: 6 });
+// Keep `otp` in the session of the visitor, with the number.
 
 const { verified, attemptsLeft } = await wa.otp.verify(otp, '482913');
 ```
 
 The code leaves from Communiktor's number. Add `instance` to send it from yours. A wrong code is not an error: look at `verified`.
+
+Keep the identifier of the code on your server with the number it was sent to, in the session for example, and never take them from the browser: someone could confirm their own number and claim another.
 
 ## Payment links
 

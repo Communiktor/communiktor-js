@@ -21,6 +21,7 @@ test('refuses any other', async () => {
         [body, sign(body, undefined, 'whsec_other'), secret],
         [body, sign(body, old), secret],
         [body, sign(body).toUpperCase(), secret],
+        ...[16, 400, 5000].map((digits): [string, string, string] => [body, `t=${'9'.repeat(digits)},v1=${'0'.repeat(64)}`, secret]),
         [body, null, secret],
         [body, undefined, secret],
         [body, sign(body, undefined, ''), ''],
